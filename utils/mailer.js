@@ -24,4 +24,28 @@ async function sendPasswordResetEmail(toEmail, resetLink) {
   });
 }
 
-module.exports = { sendPasswordResetEmail };
+// Names and program titles come from user input, so escape them before
+// putting them into HTML
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
+async function sendApplicationApprovedEmail(toEmail, { name, program, semester }) {
+  await transporter.sendMail({
+    from: `"Calvary Christian College" <${process.env.SMTP_USER}>`,
+    to: toEmail,
+    subject: 'Your application has been approved',
+    html: `
+      <p>Dear ${escapeHtml(name)},</p>
+      <p>Congratulations! Your application to Calvary Christian College has been <strong>approved</strong>.</p>
+      <p><strong>Program:</strong> ${escapeHtml(program)}<br>
+         <strong>Intake:</strong> ${escapeHtml(semester)}</p>
+      <p>You will be contacted with further instructions.</p>
+      <p>Calvary Christian College</p>
+    `,
+  });
+}
+
+module.exports = { sendPasswordResetEmail, sendApplicationApprovedEmail, escapeHtml };
