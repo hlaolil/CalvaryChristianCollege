@@ -162,14 +162,11 @@ exports.updateApplicationStatus = async (req, res, next) => {
     }
 
     if (newlyApproved && application.email) {
-      const baseUrl = process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
       try {
         await sendApplicationApprovedEmail(application.email, {
           name: application.name,
           program: application.program,
-          semester: application.semester,
-          portalUrl: `${baseUrl}/student-portal`,
-          contactUrl: `${baseUrl}/contact`
+          semester: application.semester
         });
       } catch (mailErr) {
         // The approval itself has been saved; a mail failure shouldn't undo it
