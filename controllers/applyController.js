@@ -4,6 +4,7 @@ const db = require('../db/connect');
 const { pickFields, missingFields, isValidPhone } = require('../utils/validate');
 const { programsByLevel, isAvailableProgram, upcomingSemesters } = require('../utils/programs');
 const { paginate, emptyPage } = require('../utils/pagination');
+const { sendApplicationApprovedEmail } = require('../utils/mailer');
 
 const YES_NO_FIELDS = ['salvation', 'baptism', 'holy_spirit', 'church_member', 'ministerial_credentials'];
 
@@ -135,11 +136,14 @@ exports.updateApplicationStatus = async (req, res, next) => {
 
   try {
     const database = db.getDb();
+    // 'before' gives the old status, so the approval email goes out only when
+    // an application first becomes Approved, not when an admin re-saves it
     const application = await database.collection('applications').findOneAndUpdate(
       { _id: new ObjectId(id) },
       { $set: { status, updatedAt: new Date() } },
-      { returnDocument: 'after' }
+      { returnDocument: 'before' }
     );
+    const newlyApproved = application && status === 'Approved' && application.status !== 'Approved';
 
     if (application && ObjectId.isValid(application.userId)) {
       const users = database.collection('users');
@@ -154,6 +158,22 @@ exports.updateApplicationStatus = async (req, res, next) => {
           { _id: userId, role: 'student', promotedFromApplication: id },
           { $set: { role: 'applicant' }, $unset: { programOfStudy: '', promotedFromApplication: '' } }
         );
+      }
+    }
+
+    if (newlyApproved && application.email) {
+      const baseUrl = process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
+      try {
+        await sendApplicationApprovedEmail(application.email, {
+          name: application.name,
+          program: application.program,
+          semester: application.semester,
+          portalUrl: `${baseUrl}/student-portal`,
+          contactUrl: `${baseUrl}/contact`
+        });
+      } catch (mailErr) {
+        // The approval itself has been saved; a mail failure shouldn't undo it
+        console.error('Approval email failed:', mailErr.message);
       }
     }
 
